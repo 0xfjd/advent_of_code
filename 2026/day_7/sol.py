@@ -1,127 +1,144 @@
 import numpy as np
-from enum import Enum
 
 class Node:
-    def __init__(self):
+    def __init__(self, name):
+        self.name = name
         self.links = []
         self.pos = None
+
+    def __str__(self):
+        return self.name
 
     def connect(self, link):
         if not link in self.links:
             self.links.append(link)
 
-    def get_pos(self):
-        if self.pos is None:
-            for link in self.links:
-                link.query(self)
-        return self.pos
+    def find_inner_self(self):
+        visited = set()
+        
+        class StackLink:
+            def __init__(self, link):
+                self.link = link
+                visited.add(link)
+                self.node_stack = [n for n in link.nodes if not n in visited]
 
-    def set_pos(self, pos):
-        if self.pos is None:
-            self.pos = pos
-            for link in self.links:
-                link.forward(self)
+            def __bool__(self):
+                return bool(self.node_stack)
 
-# Then link:
-# - on query tries to figure out where one node is
-# - on forward computes the position of every other node
+        class StackNode:
+            def __init__(self, node):
+                self.node = node
+                visited.add(node)
+                self.link_stack = [StackLink(l) for l in node.links if not l in visited]
+
+            def __bool__(self):
+                return bool(self.link_stack) and self.node.pos is None
+        
+        node_stack = [StackNode(self)]
+
+        print(f"Starting from {node_stack[0].node}")
+        # while we haven't gone back to the root
+        while node_stack:
+            print(f"Node stack is {len(node_stack)}-long, " +
+                  f"top node is {node_stack[-1].node} with {len(node_stack[-1].link_stack)} links")
+            if node_stack[-1]:
+                # we can still explore from current node, grab a link
+                link_stack = node_stack[-1].link_stack
+                print(f"\tLink stack is {len(link_stack)}-long, top link is {link_stack[-1].link} with " +
+                      f"{len(link_stack[-1].node_stack)} nodes")
+                if link_stack[-1].link.solve():
+                    # this node is now placed, go back to previous one
+                    print(f"{node_stack[-1].node} found at {node_stack[-1].node.pos}")
+                    node_stack.pop()
+                    continue
+
+                # can't solve this link, can we explore from it?
+                if link_stack[-1]:
+                    node_stack.append(StackNode(link_stack[-1].node_stack.pop()))
+                else:
+                    link_stack.pop()
+            else:
+                # gotta go back
+                print(f"{node_stack[-1].node} is a deadend")
+                node_stack.pop()
+
+        return not self.pos is None
 
 class Link:
     def __init__(self):
-        self.forwarded = False
+        self.nodes = []
 
-    def query(self, sender):
-        print("nop")
+    def __str__(self) -> str:
+        return "x"
 
-    def forward(self, sender):
-        print("nop")
+    def solve(self) -> bool:
+        return True
 
 class At(Link):
     def __init__(self, node, pos):
-        super().__init__()
+        self.nodes = [node]
         self.node = node
         self.pos = pos
         node.connect(self)
 
-    def query(self, sender):
-        self.node.set_pos(self.pos)
+    def __str__(self):
+        return f'{self.node} = {self.pos[0]},{self.pos[1]}'
 
-    def forward(self, sender):
-        if not self.forwarded:
-            self.forwarded = True
-            self.node.set_pos(self.pos)
+    def solve(self):
+        self.node.pos = self.pos
+        return True
 
 class From(Link):
     def __init__(self, src: Node, dst: Node, path):
-        super().__init__()
+        self.nodes = [dst, src]
         self.src = src
         self.dst = dst
         self.path = path
         src.connect(self)
         dst.connect(self)
 
-    def query(self, sender: Node):
-        target = self.dst if sender is self.src else self.src
-        sign = 1 if sender is self.dst else -1
-        pos = target.get_pos()
-        if pos:
-            return pos + sign * self.path
-        else:
-            return None
+    def __str__(self):
+        return f'{self.dst} = {self.src} + {self.path[0]},{self.path[1]}'
 
-    # bypasses get_pos protocol since it knows already
-    def forward(self, sender: Node):
-        if not self.forwarded:
-            self.forwarded = True
-            if sender is self.src:
-                self.dst.set_pos(self.src.pos + self.path)
-            else:
-                self.src.set_pos(self.dst.pos - self.path)
+    def solve(self):
+        if not self.src.pos is None:
+            self.dst.pos = self.src.pos + self.path
+            return True
+        elif not self.dst.pos is None:
+            self.src.pos = self.dst.pos - self.path
+            return True
+        else:
+            return False
 
 class Between(Link):
     def __init__(self, a, m, b):
-        super().__init__()
+        self.nodes = [b, a, m]
         self.a = a
         self.m = m
         self.b = b
         a.connect(self)
         m.connect(self)
         b.connect(self)
-        self.af = False
-        self.mf = False
-        self.bf = False
 
-    def query(self, sender):
-        for target in (self.a, self.b, self.m):
-            if not sender is target:
-                target.get_pos()
+    def __str__(self):
+        return f'{self.m} = ({self.a} + {self.b}) / 2'
 
-    def forward(self, sender):
-        if self.forwarded:
-            return
+    def solve(self):
+        p = (self.a.pos, self.m.pos, self.b.pos)
+        known = sum([int(not x is None) for x in p])
 
-        if sender is self.a:
-            self.af = True
-        elif sender is self.m:
-            self.mf = True
-        elif sender is self.b:
-            self.bf = True
+        if known < 2:
+            return False
+        elif known == 3:
+            return True
 
-        forwarders = int(self.af) + int(self.mf) + int(self.bf)
-        if forwarders < 2:
-            return
-
-        self.forwarded = True
-        a = self.a.pos if self.af else None
-        m = self.m.pos if self.mf else None
-        b = self.b.pos if self.bf else None
-
-        if a is None:
-            self.a.set_pos(2 * m - b)
-        elif m is None:
-            self.m.set_pos((a + b / 2).astype(int))
-        elif b is None:
-            self.b.set_pos(2 * m - a)
+        if p[0] is None:
+            self.a.pos = 2 * p[1] - p[2]
+        elif p[1] is None:
+            self.m.pos = ((p[0] + p[2])/2).astype(int)
+        elif p[2] is None:
+            self.b.pos = 2 * p[1] - p[0]
+        return True
 
 # parse
 nodes = {}
@@ -129,10 +146,11 @@ links = set()
 at_links = set()
 
 word_to_pos = lambda w : np.array(tuple(map(int, w.split(","))))
+
 def new_node(w):
     n = nodes.get(w)
     if n is None:
-        n = Node()
+        n = Node(w)
         nodes[w] = n
         return n
     else:
@@ -149,3 +167,5 @@ for line in open("input", 'r').readlines():
     else:
         dst, src = new_node(words[0]), new_node(words[4])
         links.add(From(src, dst, word_to_pos(words[2])))
+
+nodes['SHOVEL'].find_inner_self()
