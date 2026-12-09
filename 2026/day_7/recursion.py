@@ -12,7 +12,7 @@ def is_at(place, pos):
     places.add(place)
     placed.add(place)
     def f():
-        print(place)
+        print(f"{place} = {pos}")
         return pos
     position[place] = f
 
@@ -21,7 +21,7 @@ def is_from(place, source, path):
     places.add(source)
     placed.add(place)
     def f():
-        print(place)
+        print(f"{place} = {source} + {path}")
         return position[source]() + path
     position[place] = f
 
@@ -31,7 +31,7 @@ def is_between(place, a, b):
     places.add(b)
     placed.add(place)
     def f():
-        print(place)
+        print(f"{place} = {a} + {b} / 2")
         return ((position[a]() + position[b]())/2).astype(int)
     position[place] = f
 
@@ -43,6 +43,10 @@ for line in open("input", 'r').readlines():
         is_between(words[0], words[3], words[5])
     else:
         is_from(words[0], words[4], word_to_pos(words[2]))
+
+print(f"SHOVEL = {position['SHOVEL']()}")
+import sys
+sys.exit(0)
 
 # second pass to fill places that require an instruction symmetry
 

@@ -19,7 +19,6 @@ class Node:
         class StackLink:
             def __init__(self, link):
                 self.link = link
-                visited.add(link)
                 self.node_stack = [n for n in link.nodes if not n in visited]
 
             def __bool__(self):
@@ -29,7 +28,8 @@ class Node:
             def __init__(self, node):
                 self.node = node
                 visited.add(node)
-                self.link_stack = [StackLink(l) for l in node.links if not l in visited]
+                print(f"Visiting {node}")
+                self.link_stack = [StackLink(l) for l in node.links]# if not l in visited]
 
             def __bool__(self):
                 return bool(self.link_stack) and self.node.pos is None
@@ -46,6 +46,8 @@ class Node:
                 link_stack = node_stack[-1].link_stack
                 print(f"\tLink stack is {len(link_stack)}-long, top link is {link_stack[-1].link} with " +
                       f"{len(link_stack[-1].node_stack)} nodes")
+                #visited.add(link_stack[-1].link)
+                #print(f"\tVisiting {link_stack[-1].link}")
                 if link_stack[-1].link.solve():
                     # this node is now placed, go back to previous one
                     print(f"{node_stack[-1].node} found at {node_stack[-1].node.pos}")
@@ -58,8 +60,12 @@ class Node:
                 else:
                     link_stack.pop()
             else:
-                # gotta go back
+                # gotta go back, unvisit the node so it can be accessed later
                 print(f"{node_stack[-1].node} is a deadend")
+                #node = node_stack[-1].node
+                #visited.remove(node)
+                #for link in node.links:
+                #    visited.remove(link)
                 node_stack.pop()
 
         return not self.pos is None
@@ -82,7 +88,7 @@ class At(Link):
         node.connect(self)
 
     def __str__(self):
-        return f'{self.node} = {self.pos[0]},{self.pos[1]}'
+        return f'{self.node} = {self.pos}'
 
     def solve(self):
         self.node.pos = self.pos
@@ -98,7 +104,7 @@ class From(Link):
         dst.connect(self)
 
     def __str__(self):
-        return f'{self.dst} = {self.src} + {self.path[0]},{self.path[1]}'
+        return f'{self.dst} = {self.src} + {self.path}'
 
     def solve(self):
         if not self.src.pos is None:
@@ -112,7 +118,7 @@ class From(Link):
 
 class Between(Link):
     def __init__(self, a, m, b):
-        self.nodes = [b, a, m]
+        self.nodes = [m, b, a]
         self.a = a
         self.m = m
         self.b = b
@@ -162,10 +168,10 @@ for line in open("input", 'r').readlines():
         node = new_node(words[0])
         at_links.add(At(node, word_to_pos(words[3])))
     elif words[2] == "between":
-        a, m, b = new_node(words[0]), new_node(words[3]), new_node(words[5])
+        a, m, b = new_node(words[3]), new_node(words[0]), new_node(words[5])
         links.add(Between(a, m, b))
     else:
         dst, src = new_node(words[0]), new_node(words[4])
         links.add(From(src, dst, word_to_pos(words[2])))
 
-nodes['SHOVEL'].find_inner_self()
+nodes['X'].find_inner_self()
